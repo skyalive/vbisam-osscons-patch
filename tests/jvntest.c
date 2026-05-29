@@ -50,8 +50,16 @@ main (int iargc, char **ppargv)
 	int	ihandle [10],
 		iloop,
 		iloop1,
-		iresult;
+		iresult,
+		imaxrows;
 	FILE	*pshandle;
+
+	/* ppargv[1] is dereferenced below via atoi(); require it. */
+	if (iargc < 2) {
+		fprintf (stderr, "Usage: %s : { number of records }\n", ppargv [0]);
+		exit (1);
+	}
+	imaxrows = atoi (ppargv [1]);
 
 	memset ((char *)&gskey[0], 0, sizeof (gskey));
 	gskey[0].k_flags = ISNODUPS;
@@ -116,7 +124,7 @@ main (int iargc, char **ppargv)
 				printf ("Error %d writing row %d to file %d\n", iserrno, iloop1, iloop);
 				exit (1);
 			}
-			if (iloop1 > atoi (ppargv [1])) {
+			if (iloop1 > imaxrows) {
 				break;
 			}
 	}
