@@ -389,12 +389,12 @@ isbuild (const char *pcfilename, const int imaxrowlength, struct keydesc *pskey,
 		errno = iserrno;
 		goto build_err;
 	}
-	sprintf (tmpfname, "%s.dat", pcfilename);
+	snprintf (tmpfname, sizeof (tmpfname), "%s.dat", pcfilename);
 	if (!stat (tmpfname, &sstat)) {
 		errno = EEXIST;
 		goto build_err;
 	}
-	sprintf (tmpfname, "%s.idx", pcfilename);
+	snprintf (tmpfname, sizeof (tmpfname), "%s.idx", pcfilename);
 	if (!stat (tmpfname, &sstat)) {
 		errno = EEXIST;
 		goto build_err;
@@ -403,7 +403,7 @@ isbuild (const char *pcfilename, const int imaxrowlength, struct keydesc *pskey,
 	if (psvbptr->iindexhandle < 0) {
 		goto build_err;
 	}
-	sprintf (tmpfname, "%s.dat", pcfilename);
+	snprintf (tmpfname, sizeof (tmpfname), "%s.dat", pcfilename);
 	psvbptr->idatahandle = ivbopen (tmpfname, O_RDWR | O_CREAT | O_BINARY, 0660);
 	if (psvbptr->idatahandle < 0) {
 		ivbclose (psvbptr->iindexhandle);	/* Ignore ret */

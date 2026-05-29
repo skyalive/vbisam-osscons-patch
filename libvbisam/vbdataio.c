@@ -238,11 +238,29 @@ ivbvarlenread (const int ihandle, char *pcbuffer, off_t tnodenumber, int islotnu
 			iserrno = EBADFILE;
 			return -1;
 		}
+		/*
+		 * islotnumber / ilength come from the data file (and from the
+		 * varlen footer).  Validate before using them as offsets into
+		 * the fixed-size node buffer cnode[VB_NODE_MAX].
+		 */
+		if (islotnumber < 0 || ilength < 0
+		    || (3 + (islotnumber + 1) * INTSIZE * 2) > inodesize) {
+			iserrno = EBADFILE;
+			return -1;
+		}
 		pcnodeptr -= ((islotnumber + 1) * INTSIZE * 2);
 		islotlength = inl_ldint (pcnodeptr);
 		islotoffset = inl_ldint (pcnodeptr + INTSIZE);
+		if (islotlength < 0 || islotoffset < 0) {
+			iserrno = EBADFILE;
+			return -1;
+		}
 		if (islotlength <= ilength) {
 			if (inl_ldquad (psvarlenheader->cfreecont) != 0) {
+				iserrno = EBADFILE;
+				return -1;
+			}
+			if (islotoffset + ilength > inodesize) {
 				iserrno = EBADFILE;
 				return -1;
 			}

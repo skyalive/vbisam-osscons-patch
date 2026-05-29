@@ -320,10 +320,10 @@ isopen (const char *pcfilename, int imode)
 		if (psvbptr && psvbptr->iisopen != VB_OPEN) {
 			if (!strcmp (psvbptr->cfilename, pcfilename)) {
 				if (psvbptr->iisopen == VB_CLOSED_FILES_CLOSED) {
-					sprintf (tmpfname, "%s.idx", pcfilename);
+					snprintf (tmpfname, sizeof (tmpfname), "%s.idx", pcfilename);
 					psvbptr->iindexhandle =
 					    ivbopen (tmpfname, O_RDWR | O_BINARY, 0);
-					sprintf (tmpfname, "%s.dat", pcfilename);
+					snprintf (tmpfname, sizeof (tmpfname), "%s.dat", pcfilename);
 					psvbptr->idatahandle =
 					    ivbopen (tmpfname, O_RDWR | O_BINARY, 0);
 					if (imode & ISEXCLLOCK) {
@@ -373,12 +373,12 @@ isopen (const char *pcfilename, int imode)
 	}
 	psvbptr->idatahandle = -1;
 	psvbptr->iindexhandle = -1;
-	sprintf (tmpfname, "%s.dat", pcfilename);
+	snprintf (tmpfname, sizeof (tmpfname), "%s.dat", pcfilename);
 	if (stat (tmpfname, &sstat)) {
 		errno = ENOENT;
 		goto open_err;
 	}
-	sprintf (tmpfname, "%s.idx", pcfilename);
+	snprintf (tmpfname, sizeof (tmpfname), "%s.idx", pcfilename);
 	if (stat (tmpfname, &sstat)) {
 		errno = ENOENT;
 		goto open_err;
@@ -387,7 +387,7 @@ isopen (const char *pcfilename, int imode)
 	if (psvbptr->iindexhandle < 0) {
 		goto open_err;
 	}
-	sprintf (tmpfname, "%s.dat", pcfilename);
+	snprintf (tmpfname, sizeof (tmpfname), "%s.dat", pcfilename);
 	psvbptr->idatahandle = ivbopen (tmpfname, O_RDWR | O_BINARY, 0);
 	if (psvbptr->idatahandle < 0) {
 		goto open_err;
@@ -414,6 +414,19 @@ isopen (const char *pcfilename, int imode)
 #endif
 	psvbptr->inodesize = inl_ldint (psvbptr->sdictnode.cnodesize) + 1;
 	psvbptr->inkeys = inl_ldint (psvbptr->sdictnode.cindexcount);
+	/*
+	 * Validate values read from the (potentially corrupt or hostile) file
+	 * header before they are used as I/O lengths and array bounds.  An
+	 * out-of-range node size would otherwise overflow the fixed-size node
+	 * buffers in ivbblockread(), and an out-of-range key count is rejected
+	 * defensively here.
+	 */
+	if (psvbptr->inodesize < (INTSIZE + QUADSIZE + 3)
+	    || psvbptr->inodesize > MAX_NODE_LENGTH
+	    || psvbptr->inkeys < 0 || psvbptr->inkeys > MAXSUBS) {
+		errno = EBADFILE;
+		goto open_err;
+	}
 	psvbptr->iminrowlength = inl_ldint (psvbptr->sdictnode.cminrowlength);
 	if (imode & ISVARLEN) {
 		psvbptr->imaxrowlength = inl_ldint (psvbptr->sdictnode.cmaxrowlength);
@@ -481,6 +494,10 @@ isopen (const char *pcfilename, int imode)
 			}
 			*pctemp &= ~0x80;
 			while (ikeydesclength > 0) {
+				errno = EBADFILE;
+				if (iindexpart >= NPARTS) {
+					goto open_err;
+				}
 				pkptr->k_nparts++;
 				pkptr->k_part[iindexpart].kp_leng = inl_ldint (pctemp);
 				pkptr->k_len += pkptr->k_part[iindexpart].kp_leng;
@@ -492,6 +509,11 @@ isopen (const char *pcfilename, int imode)
 				ikeydesclength -= ((INTSIZE * 2) + 1);
 				errno = EBADFILE;
 				if (ikeydesclength < 0) {
+					goto open_err;
+				}
+				if (pkptr->k_part[iindexpart].kp_leng < 0
+				    || pkptr->k_len < 0
+				    || pkptr->k_len > VB_MAX_KEYLEN) {
 					goto open_err;
 				}
 				iindexpart++;

@@ -179,6 +179,10 @@ ircvbuild (char *pcbuffer)
 	imaxrowlen = inl_ldint (pcbuffer + (INTSIZE * 2));
 	skeydesc.k_flags = inl_ldint (pcbuffer + (INTSIZE * 3));
 	skeydesc.k_nparts = inl_ldint (pcbuffer + (INTSIZE * 4));
+	/* k_nparts comes from the (untrusted) log file; bound it to k_part[]. */
+	if (skeydesc.k_nparts < 0 || skeydesc.k_nparts > NPARTS) {
+		return EBADLOG;
+	}
 	pcbuffer += (INTSIZE * 6);
 	for (iloop = 0; iloop < skeydesc.k_nparts; iloop++) {
 		skeydesc.k_part[iloop].kp_start = inl_ldint (pcbuffer + (iloop * 3 * INTSIZE));
@@ -241,6 +245,10 @@ ircvcreateindex (char *pcbuffer)
 	}
 	skeydesc.k_flags = inl_ldint (pcbuffer + INTSIZE);
 	skeydesc.k_nparts = inl_ldint (pcbuffer + (INTSIZE * 2));
+	/* k_nparts comes from the (untrusted) log file; bound it to k_part[]. */
+	if (skeydesc.k_nparts < 0 || skeydesc.k_nparts > NPARTS) {
+		return EBADLOG;
+	}
 	pcbuffer += (INTSIZE * 4);
 	for (iloop = 0; iloop < skeydesc.k_nparts; iloop++) {
 		skeydesc.k_part[iloop].kp_start = inl_ldint (pcbuffer + (iloop * 3 * INTSIZE));
@@ -353,6 +361,10 @@ ircvdeleteindex (char *pcbuffer)
 	}
 	skeydesc.k_flags = inl_ldint (pcbuffer + INTSIZE);
 	skeydesc.k_nparts = inl_ldint (pcbuffer + (INTSIZE * 2));
+	/* k_nparts comes from the (untrusted) log file; bound it to k_part[]. */
+	if (skeydesc.k_nparts < 0 || skeydesc.k_nparts > NPARTS) {
+		return EBADLOG;
+	}
 	pcbuffer += (INTSIZE * 4);
 	for (iloop = 0; iloop < skeydesc.k_nparts; iloop++) {
 		skeydesc.k_part[iloop].kp_start = inl_ldint (pcbuffer + (iloop * 3 * INTSIZE));
@@ -502,6 +514,11 @@ ircvfilerename (char *pcbuffer)
 		return 0;
 	}
 	ioldnamelength = inl_ldint (pcbuffer);
+	/* ioldnamelength is untrusted; reject values that would make pcnewname
+	 * point outside the log record buffer. */
+	if (ioldnamelength < 0 || ioldnamelength > MAX_BUFFER_LENGTH) {
+		return EBADLOG;
+	}
 	pcoldname = pcbuffer + INTSIZE + INTSIZE;
 	pcnewname = pcbuffer + INTSIZE + INTSIZE + ioldnamelength;
 	isrename (pcoldname, pcnewname);

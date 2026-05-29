@@ -334,6 +334,15 @@ ivbnodeload (const int ihandle, const int ikeynumber, struct VBTREE *pstree,
 	pstree->pskeyfirst = pstree->pskeycurr = pstree->pskeylast = NULL;
 	pstree->ikeysinnode = 0;
 	while (pcnodeptr - cvbnodetmp < inodelen) {
+		/*
+		 * Leave room for the trailing dummy key appended after this
+		 * loop.  inodelen comes from the (untrusted) index file, so a
+		 * corrupt node must not be allowed to overflow pskeylist[].
+		 */
+		if (pstree->ikeysinnode >=
+		    (int)(sizeof (pstree->pskeylist) / sizeof (pstree->pskeylist[0])) - 1) {
+			return EBADFILE;
+		}
 		pskey = psvbkeyallocate (ihandle, ikeynumber);
 		if (!pskey) {
 			return errno;
@@ -344,7 +353,7 @@ ivbnodeload (const int ihandle, const int ikeynumber, struct VBTREE *pstree,
 				icountlc = inl_ldint (pcnodeptr);
 				pcnodeptr += INTSIZE;
 #else
-				icountlc = *(pcnodeptr);
+				icountlc = (unsigned char)*(pcnodeptr);
 				pcnodeptr++;
 #endif
 			}
@@ -353,9 +362,21 @@ ivbnodeload (const int ihandle, const int ikeynumber, struct VBTREE *pstree,
 				icounttc = inl_ldint (pcnodeptr);
 				pcnodeptr += INTSIZE;
 #else
-				icounttc = *(pcnodeptr);
+				icounttc = (unsigned char)*(pcnodeptr);
 				pcnodeptr++;
 #endif
+			}
+			/*
+			 * icountlc / icounttc are read straight from the index
+			 * file.  Reject values that would push the leading /
+			 * trailing compression copy outside cprevkey[VB_MAX_KEYLEN].
+			 */
+			if (icountlc < 0 || icounttc < 0
+			    || pskeydesc->k_len < 0
+			    || pskeydesc->k_len > VB_MAX_KEYLEN
+			    || icountlc + icounttc > pskeydesc->k_len) {
+				vvbkeyfree (ihandle, ikeynumber, pskey);
+				return EBADFILE;
 			}
 			memcpy (cprevkey + icountlc, pcnodeptr,
 				(size_t)(pskeydesc->k_len - (icountlc + icounttc)));
@@ -504,7 +525,7 @@ ivbnodesave (const int ihandle, const int ikeynumber, struct VBTREE *pstree,
 					ikeylen = INTSIZE;
 				}
 #else
-				if (pskeydesc->k_flags && TCOMPRESS) {
+				if (pskeydesc->k_flags & TCOMPRESS) {
 					ikeylen = 2;
 				} else {
 					ikeylen = 1;
